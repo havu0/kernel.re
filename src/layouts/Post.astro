@@ -3,6 +3,9 @@ import Base from "./Base.astro";
 import Utterances from "../components/Utterances.astro";
 
 interface Props {
+  lang: "en" | "ko";
+  versions?: { lang: "en" | "ko"; href: string }[];
+  originalPath?: string;
   frontmatter: {
     title: string;
     date: Date;
@@ -12,7 +15,7 @@ interface Props {
   };
 }
 
-const { frontmatter } = Astro.props;
+const { frontmatter, lang, versions, originalPath } = Astro.props;
 const date = new Date(frontmatter.date);
 const dateStr = date.toISOString().slice(0, 10);
 const allTags = [...(frontmatter.categories ?? []), ...(frontmatter.tags ?? [])];
@@ -22,6 +25,7 @@ const jsonLd = JSON.stringify({
   "@context": "https://schema.org",
   "@type": "BlogPosting",
   headline: frontmatter.title,
+  inLanguage: lang,
   datePublished: date.toISOString(),
   author: {
     "@type": "Person",
@@ -40,15 +44,36 @@ const jsonLd = JSON.stringify({
 ---
 
 <Base
+  {lang}
   title={`${frontmatter.title} | ./havu`}
   description={description}
   ogType="article"
   publishedDate={date.toISOString()}
   tags={allTags}
 >
+  <Fragment slot="head">
+    {versions?.map((version) => (
+      <link rel="alternate" hreflang={version.lang} href={new URL(version.href, Astro.site).href} />
+    ))}
+  </Fragment>
   <script type="application/ld+json" set:html={jsonLd} />
   <article>
     <div class="post-header">
+      {versions && (
+        <div class="post-languages" role="group" aria-label={lang === "ko" ? "글 언어" : "Post language"}>
+          {versions.map(({ lang: versionLang, href }) => (
+            <a
+              {href}
+              lang={versionLang}
+              hreflang={versionLang}
+              aria-current={versionLang === lang ? "page" : undefined}
+              aria-label={versionLang === "ko" ? "한국어" : "English"}
+            >
+              {versionLang === "ko" ? "KR" : "EN"}
+            </a>
+          ))}
+        </div>
+      )}
       <h1>{frontmatter.title}</h1>
       <div class="post-meta">
         <time datetime={dateStr}>{dateStr}</time>
@@ -60,5 +85,32 @@ const jsonLd = JSON.stringify({
       <slot />
     </div>
   </article>
-  <Utterances />
+  <Utterances {originalPath} />
 </Base>
+
+<style>
+  .post-languages {
+    display: flex;
+    gap: 0.35rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .post-languages a {
+    padding: 0.15rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font: 0.8rem/1.5 "JetBrains Mono", monospace;
+  }
+
+  .post-languages a:hover,
+  .post-languages a:focus-visible {
+    text-decoration: underline;
+  }
+
+  .post-languages [aria-current="page"] {
+    border-color: var(--border);
+    background: var(--tag-bg);
+    color: var(--text);
+    font-weight: 700;
+  }
+</style>

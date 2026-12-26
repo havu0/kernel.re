@@ -1,27 +1,67 @@
 ---
-import { getCollection, render } from "astro:content";
+import { getCollection, render, type CollectionEntry } from "astro:content";
 import Post from "../layouts/Post.astro";
 
-export async function getStaticPaths() {
-  const posts = await getCollection("posts", ({ data }) => {
-    return import.meta.env.PROD ? !data.draft : true;
-  });
+type Language = CollectionEntry<"posts">["data"]["lang"];
+type VersionLink = { lang: Language; href: string };
 
-  return posts.map((post) => {
-    const d = new Date(post.data.date);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    return {
-      params: { slug: `${y}/${m}/${post.id}` },
-      props: { post },
-    };
+interface Props {
+  post: CollectionEntry<"posts">;
+  article: CollectionEntry<"posts"> | CollectionEntry<"postTranslations">;
+  lang: Language;
+  versions?: VersionLink[];
+  originalPath?: string;
+}
+
+export async function getStaticPaths() {
+  const [posts, translations] = await Promise.all([
+    getCollection("posts"),
+    getCollection("postTranslations"),
+  ]);
+  const postsById = new Map(posts.map((post) => [post.id, post]));
+  for (const translation of translations) {
+    if (!postsById.has(translation.id)) {
+      throw new Error(`No matching original in src/content/posts for translation "${translation.id}".`);
+    }
+  }
+  const translationsById = new Map(translations.map((entry) => [entry.id, entry]));
+
+  const visiblePosts = posts.filter(({ data }) => !import.meta.env.PROD || !data.draft);
+
+  return visiblePosts.flatMap<{ params: { slug: string }; props: Props }>((post) => {
+    const y = post.data.date.getFullYear();
+    const m = String(post.data.date.getMonth() + 1).padStart(2, "0");
+    const slug = `${y}/${m}/${post.id}`;
+    const lang = post.data.lang;
+    const translation = translationsById.get(post.id);
+
+    if (!translation || (import.meta.env.PROD && translation.data.draft)) {
+      return [{ params: { slug }, props: { post, article: post, lang } }];
+    }
+
+    const translatedLang = lang === "en" ? "ko" : "en";
+    const original = { lang, href: `/${slug}/` };
+    const translated: VersionLink = { lang: translatedLang, href: `/${translatedLang}/${slug}/` };
+    const versions = lang === "en" ? [translated, original] : [original, translated];
+
+    return [
+      {
+        params: { slug },
+        props: { post, article: post, lang, versions, originalPath: original.href },
+      },
+      {
+        params: { slug: `${translatedLang}/${slug}` },
+        props: { post, article: translation, lang: translatedLang, versions, originalPath: original.href },
+      },
+    ];
   });
 }
 
-const { post } = Astro.props;
-const { Content } = await render(post);
+const { post, article, lang, versions, originalPath } = Astro.props;
+const { Content } = await render(article);
+const { title, description } = article.data;
 ---
 
-<Post frontmatter={post.data}>
+<Post frontmatter={{ ...post.data, title, description }} {lang} {versions} {originalPath}>
   <Content />
 </Post>
