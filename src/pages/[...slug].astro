@@ -62,6 +62,6 @@ const { Content } = await render(article);
 const { title, description } = article.data;
 ---
 
-<Post frontmatter={{ ...post.data, title, description }} {lang} {versions} {originalPath}>
+<Post frontmatter={{ ...post.data, title, description }} {lang} {versions} {originalPath} viewId={post.data.draft ? undefined : post.id}>
   <Content />
 </Post>

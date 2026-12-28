@@ -6,6 +6,7 @@ interface Props {
   lang: "en" | "ko";
   versions?: { lang: "en" | "ko"; href: string }[];
   originalPath?: string;
+  viewId?: string;
   frontmatter: {
     title: string;
     date: Date;
@@ -15,7 +16,7 @@ interface Props {
   };
 }
 
-const { frontmatter, lang, versions, originalPath } = Astro.props;
+const { frontmatter, lang, versions, originalPath, viewId } = Astro.props;
 const date = new Date(frontmatter.date);
 const dateStr = date.toISOString().slice(0, 10);
 const allTags = [...(frontmatter.categories ?? []), ...(frontmatter.tags ?? [])];
@@ -77,6 +78,11 @@ const jsonLd = JSON.stringify({
       <h1>{frontmatter.title}</h1>
       <div class="post-meta">
         <time datetime={dateStr}>{dateStr}</time>
+        {viewId && (
+          <span class="post-views" data-post-views={viewId} hidden>
+            {lang === "ko" ? "조회수" : "Views"} <span></span>
+          </span>
+        )}
         {frontmatter.categories?.map((cat) => <span class="badge">{cat}</span>)}
         {frontmatter.tags?.map((tag) => <span class="badge">{tag}</span>)}
       </div>
@@ -88,7 +94,33 @@ const jsonLd = JSON.stringify({
   <Utterances {originalPath} />
 </Base>
 
+<script>
+  async function recordView(counter: HTMLElement, value: HTMLElement) {
+    const response = await fetch("/api/post-views", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ post: counter.dataset.postViews }),
+    }).catch(() => undefined);
+
+    if (response?.ok) {
+      const result = await response.json().catch(() => undefined);
+      if (Number.isSafeInteger(result?.views) && result.views > 0) {
+        value.textContent = new Intl.NumberFormat(document.documentElement.lang).format(result.views);
+        counter.hidden = false;
+      }
+    }
+  }
+
+  const counter = document.querySelector<HTMLElement>("[data-post-views]");
+  const value = counter?.querySelector("span");
+  if (counter && value) void recordView(counter, value);
+</script>
+
 <style>
+  .post-views {
+    margin-inline-start: 0.5rem;
+  }
+
   .post-languages {
     display: flex;
     gap: 0.35rem;

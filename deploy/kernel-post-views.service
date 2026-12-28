@@ -1,0 +1,14 @@
+[Unit]
+Description=kernel.re blog view counter
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/kernel-post-views/post_views.py --database /var/lib/kernel-post-views/views.sqlite3 --manifest /var/www/html/post-view-ids.json --origin https://kernel.re
+DynamicUser=yes
+StateDirectory=kernel-post-views
+NoNewPrivileges=yes
+ProtectSystem=strict
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
